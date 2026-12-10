@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IS Registru vozidel – Úředník ORP</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #1f2937; line-height: 1.45; }
+    header { background: #0f172a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    header a { color: #cbd5e1; text-decoration: none; font-size: 0.9rem; border: 1px solid #64748b; padding: 5px 10px; border-radius: 6px; }
+    main { max-width: 1200px; margin: 20px auto; padding: 0 14px; display: grid; grid-template-columns: 360px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 16px; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+    h3 { margin: 14px 0 8px; font-size: 0.95rem; color: #334155; }
+    .search-box { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 12px; }
+    .list-item { border: 1px solid #e5e7eb; border-radius: 6px; padding: 10px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+    .list-item:hover { background: #f8fafc; }
+    .list-item.active { border-color: #1d4ed8; background: #eff6ff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+    label { font-size: 0.84rem; font-weight: 600; }
+    input, select, textarea { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.9rem; width: 100%; font-family: inherit; }
+    .check-label { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.88rem; cursor: pointer; margin: 6px 0; }
+    .check-label input { width: auto; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    button { background: #1d4ed8; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; font-size: 0.9rem; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1e40af; }
+    button.danger { background: #dc2626; }
+    button.danger:hover { background: #b91c1c; }
+    button.success { background: #15803d; }
+    button.success:hover { background: #166534; }
+    button.secondary { background: #e5e7eb; color: #1f2937; }
+    button.secondary:hover { background: #d1d5db; }
+    .step-box { border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 8px; padding: 14px; margin: 12px 0; }
+    .banner { padding: 10px 12px; border-radius: 6px; margin: 10px 0; font-size: 0.9rem; }
+    .banner.warn { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; }
+    .banner.err { background: #fee2e2; border: 1px solid #fecaca; color: #991b1b; }
+    .banner.ok { background: #dcfce7; border: 1px solid #bbf7d0; color: #166534; }
+    .banner.info { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.76rem; font-weight: 600; background: #e5e7eb; }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.err { background: #fee2e2; color: #991b1b; }
+    .badge.info { background: #dbeafe; color: #1e40af; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    th { background: #f8fafc; }
+    .muted { color: #64748b; font-size: 0.82rem; }
+    .table-wrap { overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>IS Registru vozidel – Pracoviště úředníka ORP</h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button type="button" class="secondary" onclick="renderAll()" style="padding:5px 10px; font-size:0.85rem;">Obnovit data</button>
+      <a href="zadatel.html" target="_blank">← Otevřít portál žadatele</a>
+    </div>
+  </header>
+
+  <main>
+    <aside class="card">
+      <h2>Seznam žádostí</h2>
+      <input id="searchInput" class="search-box" type="text" placeholder="Hledat dle čísla, VIN nebo jména..." oninput="renderList()" />
+      <div id="zadostiList"></div>
+    </aside>
+
+    <section id="detailPanel" class="card">
+      <div class="muted">Vyberte žádost ze seznamu vlevo.</div>
+    </section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'registr_vozidel_db_v1';
+    let selectedId = null;
+    let pendingRejectionReason = null;
+
+    function initDb() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+      const db = {
+        seq: 1,
+        zadosti: [],
+        registrovanaVozidla: [],
+        volneZnacky: ['1AA 1001', '1AA 1002', '1AA 1003', '1AA 1004', '1AA 1005', '2AB 2010', '2AB 2011', '3AC 3050'],
+        prideleneZnacky: []
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      return db;
+    }
+
+    function saveDb(db) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
+
+    function nowStr() {
+      return new Date().toLocaleString('cs-CZ', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+
+    function todayIso() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function addStateHistory(zadost, kdo, novyStav, poznamka = '') {
+      const puvodniStav = zadost.stav || '—';
+      zadost.stav = novyStav;
+      zadost.historieStavu.push({ cas: nowStr(), kdo, puvodniStav, novyStav, poznamka });
+    }
+
+    function addMessage(zadost, typ, text) {
+      zadost.zpravy.push({
+        cas: nowStr(),
+        typ,
+        kanaly: ['V aplikaci', `E-mail (${zadost.zadatel.email})`],
+        text
+      });
+    }
+
+    // DMN-D: Zkontrolovat validitu dokladu totožnosti (hitPolicy: FIRST)
+    function evaluateDmnDoklad({ citelnost, platnost, shoda_evidence_obyvatel }) {
+      if (citelnost === false) {
+        return {
+          vysledek: 'RUCNI_KONTROLA',
+          pravidlo: 'Pravidlo 1 (citelnost = false)',
+          duvod: 'Nečitelný doklad totožnosti.'
+        };
+      }
+      if (citelnost === true && platnost === false) {
+        return {
+          vysledek: 'ZAMITNUTI',
+          pravidlo: 'Pravidlo 2 (platnost = false)',
+          duvod: 'Neplatný doklad totožnosti.'
+        };
+      }
+      if (citelnost === true && platnost === true && shoda_evidence_obyvatel === false) {
+        return {
+          vysledek: 'RUCNI_KONTROLA',
+          pravidlo: 'Pravidlo 3 (shoda_evidence_obyvatel = false)',
+          duvod: 'Neshoda údajů dokladu s evidencí obyvatel.'
+        };
+      }
+      return {
+        vysledek: 'OK',
+        pravidlo: 'Pravidlo 4 (všechny vstupy = true)',
+        duvod: 'Doklad totožnosti je čitelný, platný a souhlasí s evidencí obyvatel.'
+      };
+    }
+
+    function badgeClass(stav) {
+      if (stav === 'Zaregistrovaná' || stav === 'Zaplacená' || stav === 'Zapsaná v registru') return 'ok';
+      if (stav === 'Vrácená k opravě' || stav === 'Čeká na platbu') return 'warn';
+      if (stav === 'Zamítnutá') return 'err';
+      return 'info';
+    }
+
+    function getSelected(db) {
+      return db.zadosti.find(z => z.cisloZadosti === selectedId);
+    }
+
+    function selectZadost(cislo) {
+      selectedId = cislo;
+      pendingRejectionReason = null;
+      renderAll();
+    }
+
+    // REQ-F-10: Převzetí dokladu totožnosti -> V posouzení
+    function prevzitDoklady() {
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z || z.stav !== 'Přijatá') return;
+      addStateHistory(z, 'Úředník', 'V posouzení', 'Úředník převzal doklad totožnosti od žadatele.');
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-11: Ruční ověření žádosti
+    function vyhodnotitRucneZadost(jeVPoradku) {
+      const oduvodneni = document.getElementById('rucniZadostOduvodneni').value.trim();
+      if (!oduvodneni) { alert('Vyplňte odůvodnění ručního ověření žádosti.'); return; }
+
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z) return;
+
+      z.rucniOvereniZadosti = {
+        cas: nowStr(),
+        vysledek: jeVPoradku ? 'V pořádku' : 'Nevyhovuje',
+        oduvodneni
+      };
+
+      if (jeVPoradku) {
+        z.historieStavu.push({
+          cas: nowStr(), kdo: 'Úředník', puvodniStav: z.stav, novyStav: z.stav,
+          poznamka: `Ruční ověření žádosti: V pořádku (${oduvodneni}).`
+        });
+        pendingRejectionReason = null;
+      } else {
+        pendingRejectionReason = 'Žádost nevyhověla ručnímu ověření';
+      }
+
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-12 & REQ-F-13: Čtečka dokladů a vyhodnocení DMN-D
+    function nacistDokladZeCtecky() {
+      const typ = document.getElementById('dokTyp').value;
+      const cislo = document.getElementById('dokCislo').value.trim();
+      const jmeno = document.getElementById('dokJmeno').value.trim();
+      const datumNarozeni = document.getElementById('dokNar').value;
+      const platnostDo = document.getElementById('dokPlatnost').value;
+      const citelnost = document.getElementById('dokCitelny').checked;
+      const shodaEO = document.getElementById('dokShodaEO').checked;
+
+      if (!cislo || !jmeno || !datumNarozeni || !platnostDo) {
+        alert('Vyplňte všechny údaje načtené z dokladu totožnosti.');
+        return;
+      }
+
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z) return;
+
+      const platnost = platnostDo >= todayIso();
+      const vstupy = { citelnost, platnost, shoda_evidence_obyvatel: shodaEO };
+      const dmn = evaluateDmnDoklad(vstupy);
+
+      z.dokladTotoznosti = {
+        typ, cislo, jmeno, datumNarozeni, platnostDo, casNacteni: nowStr(),
+        stav: dmn.vysledek === 'OK' ? 'Ověřený' : (dmn.vysledek === 'RUCNI_KONTROLA' ? 'K ručnímu ověření' : 'Nevyhovující')
+      };
+      z.kontrolaDokladu = {
+        typ: 'DMN-D',
+        cas: nowStr(),
+        vstupy,
+        vysledek: dmn.vysledek,
+        pravidlo: dmn.pravidlo,
+        duvod: dmn.duvod
+      };
+
+      if (dmn.vysledek === 'OK') {
+        addStateHistory(z, 'Systém', 'Čeká na platbu', `DMN-D (${dmn.pravidlo}): ${dmn.duvod}`);
+        addMessage(z, 'Požadavek na zaplacení', `Doklad totožnosti k žádosti ${z.cisloZadosti} byl ověřen. Uhraďte prosím správní poplatek u úředníka.`);
+        pendingRejectionReason = null;
+      } else if (dmn.vysledek === 'ZAMITNUTI') {
+        z.historieStavu.push({
+          cas: nowStr(), kdo: 'Systém', puvodniStav: z.stav, novyStav: z.stav,
+          poznamka: `DMN-D (${dmn.pravidlo}): ZAMITNUTI – ${dmn.duvod}`
+        });
+        pendingRejectionReason = 'Neplatný doklad totožnosti';
+      } else {
+        z.historieStavu.push({
+          cas: nowStr(), kdo: 'Systém', puvodniStav: z.stav, novyStav: z.stav,
+          poznamka: `DMN-D (${dmn.pravidlo}): RUCNI_KONTROLA – ${dmn.duvod}`
+        });
+      }
+
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-14: Ruční ověření dokladu totožnosti
+    function vyhodnotitRucneDoklad(jeVPoradku) {
+      const oduvodneni = document.getElementById('rucniDokladOduvodneni').value.trim();
+      if (!oduvodneni) { alert('Vyplňte odůvodnění ručního ověření dokladu.'); return; }
+
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z) return;
+
+      z.rucniOvereniDokladu = {
+        cas: nowStr(),
+        vysledek: jeVPoradku ? 'V pořádku' : 'Nevyhovuje',
+        oduvodneni
+      };
+      z.dokladTotoznosti.stav = jeVPoradku ? 'Ověřený' : 'Nevyhovující';
+
+      if (jeVPoradku) {
+        addStateHistory(z, 'Úředník', 'Čeká na platbu', `Ruční ověření dokladu: V pořádku (${oduvodneni}).`);
+        addMessage(z, 'Požadavek na zaplacení', `Doklad totožnosti k žádosti ${z.cisloZadosti} byl ověřen. Uhraďte prosím správní poplatek.`);
+        pendingRejectionReason = null;
+      } else {
+        pendingRejectionReason = 'Doklad totožnosti nevyhověl ručnímu ověření';
+      }
+
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-17: Potvrzení platby
+    function potvrditPlatbu() {
+      const castka = Number(document.getElementById('platbaCastka').value);
+      const zpusob = document.getElementById('platbaZpusob').value;
+      const datum = document.getElementById('platbaDatum').value;
+      if (!castka || castka <= 0 || !datum) { alert('Zadejte platnou částku a datum úhrady.'); return; }
+
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z || z.stav !== 'Čeká na platbu') return;
+
+      z.platba = { stav: 'Zaplacená', castka, zpusob, datum, casPotvrzeni: nowStr() };
+      addStateHistory(z, 'Úředník', 'Zaplacená', `Potvrzena platba ${castka} Kč (${zpusob}, datum ${datum}).`);
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-16: Odmítnutí platby
+    function odmitnoutPlatbu() {
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z || z.stav !== 'Čeká na platbu') return;
+
+      z.platba = { stav: 'Odmítnutá', casPotvrzeni: nowStr() };
+      z.historieStavu.push({
+        cas: nowStr(), kdo: 'Úředník', puvodniStav: z.stav, novyStav: z.stav,
+        poznamka: 'Žadatel odmítl uhradit správní poplatek.'
+      });
+      pendingRejectionReason = 'Odmítnutí platby';
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-18 až REQ-F-21: Příkaz k zápisu, uložení vozidla, přidělení unikátní RZ
+    function zadatPrikazKZapisu() {
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z || z.stav !== 'Zaplacená') return;
+
+      let rz = null;
+      while (db.volneZnacky.length > 0) {
+        const kandidat = db.volneZnacky.shift();
+        if (!db.prideleneZnacky.includes(kandidat)) {
+          rz = kandidat;
+          break;
+        }
+      }
+      if (!rz) {
+        do {
+          rz = `9AZ ${Math.floor(1000 + Math.random() * 9000)}`;
+        } while (db.prideleneZnacky.includes(rz));
+      }
+
+      db.prideleneZnacky.push(rz);
+      const cisloOrv = `ORV-${new Date().getFullYear()}-${String(db.registrovanaVozidla.length + 1).padStart(5, '0')}`;
+      const cisloJednaci = `ORP-REG-${z.cisloZadosti}`;
+      const datumZapisu = nowStr();
+
+      db.registrovanaVozidla.push({
+        vin: z.vozidlo.vin,
+        znacka: z.vozidlo.znacka,
+        model: z.vozidlo.model,
+        kategorie: z.vozidlo.kategorie,
+        vlastnik: `${z.zadatel.jmeno} ${z.zadatel.prijmeni}`,
+        cisloZadosti: z.cisloZadosti,
+        rz,
+        datumZapisu
+      });
+
+      z.registrace = { rz, cisloOrv, cisloJednaci, datumZapisu };
+      addStateHistory(z, 'Systém', 'Zapsaná v registru', `Vozidlo uloženo do registru, přidělena RZ ${rz} a odebrána z volného fondu.`);
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-22: Vydání rozhodnutí o registraci, ORV a RZ
+    function vydatRegistraci() {
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z || z.stav !== 'Zapsaná v registru') return;
+
+      z.rozhodnuti = {
+        cisloJednaci: z.registrace.cisloJednaci,
+        typ: 'O registraci',
+        datumVydani: nowStr()
+      };
+      addStateHistory(z, 'Úředník', 'Zaregistrovaná', `Vydáno rozhodnutí o registraci, ORV (${z.registrace.cisloOrv}) a RZ (${z.registrace.rz}).`);
+      addMessage(z, 'Rozhodnutí o registraci', `Vozidlo (VIN ${z.vozidlo.vin}) bylo zaregistrováno. Přidělená RZ: ${z.registrace.rz}, číslo ORV: ${z.registrace.cisloOrv}.`);
+      saveDb(db);
+      renderAll();
+    }
+
+    // REQ-F-23: Vypracování a odeslání rozhodnutí o zamítnutí
+    function odeslatZamitnuti() {
+      const duvod = document.getElementById('zamitnutiDuvod').value.trim();
+      const oduvodneni = document.getElementById('zamitnutiOduvodneni').value.trim();
+      if (!duvod || !oduvodneni) { alert('Vyplňte důvod i podrobné odůvodnění zamítnutí.'); return; }
+
+      const db = initDb();
+      const z = getSelected(db);
+      if (!z) return;
+
+      z.rozhodnuti = {
+        cisloJednaci: `ORP-ZAM-${z.cisloZadosti}`,
+        typ: 'O zamítnutí',
+        duvod,
+        oduvodneni,
+        datumVydani: nowStr()
+      };
+      addStateHistory(z, 'Úředník', 'Zamítnutá', `Rozhodnutí o zamítnutí: ${duvod} (${oduvodneni}).`);
+      addMessage(z, 'Rozhodnutí o zamítnutí', `Žádost ${z.cisloZadosti} byla zamítnuta. Důvod: ${duvod}. Odůvodnění: ${oduvodneni}`);
+      pendingRejectionReason = null;
+      saveDb(db);
+      renderAll();
+    }
+
+    function renderList() {
+      const db = initDb();
+      const q = document.getElementById('searchInput').value.trim().toLowerCase();
+      const container = document.getElementById('zadostiList');
+
+      const filtered = db.zadosti.filter(z => {
+        if (!q) return true;
+        const fullName = `${z.zadatel.jmeno} ${z.zadatel.prijmeni}`.toLowerCase();
+        return z.cisloZadosti.toLowerCase().includes(q)
+          || z.vozidlo.vin.toLowerCase().includes(q)
+          || fullName.includes(q);
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = '<div class="muted">Žádné odpovídající žádosti.</div>';
+        return;
+      }
+
+      container.innerHTML = filtered.map(z => `
+        <div class="list-item ${z.cisloZadosti === selectedId ? 'active' : ''}" onclick="selectZadost('${z.cisloZadosti}')">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+            <strong>${z.cisloZadosti}</strong>
+            <span class="badge ${badgeClass(z.stav)}">${z.stav}</span>
+          </div>
+          <div>${z.zadatel.jmeno} ${z.zadatel.prijmeni}</div>
+          <div class="muted">${z.vozidlo.znacka} ${z.vozidlo.model} | ${z.vozidlo.vin}</div>
+          ${z.vyzadujeRucniOvereni ? '<div style="color:#b45309; font-size:0.78rem; font-weight:600; margin-top:4px;">⚠ Vyžaduje ruční ověření žádosti</div>' : ''}
+        </div>
+      `).join('');
+    }
+
+    function renderWorkflowBox(z) {
+      if (z.stav === 'Vrácená k opravě') {
+        return '<div class="banner warn">Žádost je vrácena žadateli k opravě. Čeká se na nové odeslání.</div>';
+      }
+
+      if (z.stav === 'Zaregistrovaná') {
+        return `
+          <div class="banner ok">
+            <strong>Registrace dokončena (${z.rozhodnuti.cisloJednaci})</strong><br/>
+            Přidělená RZ: <strong>${z.registrace.rz}</strong> | Číslo ORV: <strong>${z.registrace.cisloOrv}</strong> | Vydáno: ${z.rozhodnuti.datumVydani}
+          </div>`;
+      }
+
+      if (z.stav === 'Zamítnutá') {
+        return `
+          <div class="banner err">
+            <strong>Žádost zamítnuta (${z.rozhodnuti.cisloJednaci})</strong><br/>
+            Důvod: ${z.rozhodnuti.duvod}<br/>
+            Odůvodnění: ${z.rozhodnuti.oduvodneni}
+          </div>`;
+      }
+
+      const autoRejectReason = pendingRejectionReason
+        || (z.rucniOvereniZadosti && z.rucniOvereniZadosti.vysledek === 'Nevyhovuje' ? 'Žádost nevyhověla ručnímu ověření' : null)
+        || (z.kontrolaDokladu && z.kontrolaDokladu.vysledek === 'ZAMITNUTI' ? 'Neplatný doklad totožnosti' : null)
+        || (z.rucniOvereniDokladu && z.rucniOvereniDokladu.vysledek === 'Nevyhovuje' ? 'Doklad totožnosti nevyhověl ručnímu ověření' : null)
+        || (z.platba && z.platba.stav === 'Odmítnutá' ? 'Odmítnutí platby' : null);
+
+      if (autoRejectReason) {
+        return `
+          <div class="step-box">
+            <h3>Rozhodnutí o zamítnutí</h3>
+            ${z.kontrolaDokladu && z.kontrolaDokladu.vysledek === 'ZAMITNUTI' ? `<div class="banner err">Chyba DMN-D (${z.kontrolaDokladu.pravidlo}): ${z.kontrolaDokladu.duvod}</div>` : ''}
+            <div class="field">
+              <label for="zamitnutiDuvod">Důvod zamítnutí</label>
+              <input id="zamitnutiDuvod" type="text" value="${autoRejectReason}" />
+            </div>
+            <div class="field">
+              <label for="zamitnutiOduvodneni">Povinné odůvodnění *</label>
+              <textarea id="zamitnutiOduvodneni" rows="3" placeholder="Uveďte podrobné odůvodnění zamítnutí..."></textarea>
+            </div>
+            <div class="actions">
+              <button type="button" class="danger" onclick="odeslatZamitnuti()">Odeslat rozhodnutí o zamítnutí</button>
+            </div>
+          </div>`;
+      }
+
+      if (z.stav === 'Přijatá') {
+        return `
+          <div class="step-box">
+            <h3>Krok 1: Převzetí dokladu totožnosti na přepážce</h3>
+            <p class="muted">Zaznamenejte, že žadatel předložil doklad totožnosti k ověření.</p>
+            <button type="button" onclick="prevzitDoklady()">Převzít doklad totožnosti (→ V posouzení)</button>
+          </div>`;
+      }
+
+      if (z.stav === 'V posouzení') {
+        if (z.vyzadujeRucniOvereni && !z.rucniOvereniZadosti) {
+          return `
+            <div class="step-box">
+              <h3>Krok 2a: Ruční ověření žádosti</h3>
+              <div class="banner warn">Příznak ručního ověření z DMN-Ž: <strong>${z.duvodRucnihoOvereni}</strong></div>
+              <div class="field">
+                <label for="rucniZadostOduvodneni">Odůvodnění ručního ověření *</label>
+                <textarea id="rucniZadostOduvodneni" rows="2" placeholder="Např. předložen originál COC listu v pořádku..."></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" class="success" onclick="vyhodnotitRucneZadost(true)">Žádost je v pořádku</button>
+                <button type="button" class="danger" onclick="vyhodnotitRucneZadost(false)">Nevyhovuje (→ zamítnutí)</button>
+              </div>
+            </div>`;
+        }
+
+        if (!z.kontrolaDokladu) {
+          return `
+            <div class="step-box">
+              <h3>Krok 2b: Vložení dokladu totožnosti do čtečky a kontrola (DMN-D)</h3>
+              <div class="grid">
+                <div class="field">
+                  <label for="dokTyp">Typ dokladu</label>
+                  <select id="dokTyp">
+                    <option value="Občanský průkaz">Občanský průkaz</option>
+                    <option value="Cestovní pas">Cestovní pas</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="dokCislo">Číslo dokladu *</label>
+                  <input id="dokCislo" type="text" value="205412890" />
+                </div>
+                <div class="field">
+                  <label for="dokJmeno">Jméno a příjmení na dokladu *</label>
+                  <input id="dokJmeno" type="text" value="${z.zadatel.jmeno} ${z.zadatel.prijmeni}" />
+                </div>
+                <div class="field">
+                  <label for="dokNar">Datum narození *</label>
+                  <input id="dokNar" type="date" value="${z.zadatel.datumNarozeni}" />
+                </div>
+                <div class="field">
+                  <label for="dokPlatnost">Platnost dokladu do *</label>
+                  <input id="dokPlatnost" type="date" value="2030-12-31" />
+                </div>
+              </div>
+              <label class="check-label"><input type="checkbox" id="dokCitelny" checked /> Doklad je čitelný (citelnost = true)</label>
+              <label class="check-label"><input type="checkbox" id="dokShodaEO" checked /> Shoda s evidencí obyvatel (shoda_evidence_obyvatel = true)</label>
+              <div class="actions">
+                <button type="button" onclick="nacistDokladZeCtecky()">Načíst doklad a vyhodnotit (DMN-D)</button>
+              </div>
+            </div>`;
+        }
+
+        if (z.kontrolaDokladu.vysledek === 'RUCNI_KONTROLA' && !z.rucniOvereniDokladu) {
+          return `
+            <div class="step-box">
+              <h3>Krok 2c: Ruční ověření dokladu totožnosti</h3>
+              <div class="banner warn">DMN-D (${z.kontrolaDokladu.pravidlo}): <strong>${z.kontrolaDokladu.duvod}</strong></div>
+              <div class="field">
+                <label for="rucniDokladOduvodneni">Odůvodnění ručního ověření dokladu *</label>
+                <textarea id="rucniDokladOduvodneni" rows="2" placeholder="Uveďte výsledek manuální kontroly..."></textarea>
+              </div>
+              <div class="actions">
+                <button type="button" class="success" onclick="vyhodnotitRucneDoklad(true)">Doklad je v pořádku (→ Čeká na platbu)</button>
+                <button type="button" class="danger" onclick="vyhodnotitRucneDoklad(false)">Nevyhovuje (→ zamítnutí)</button>
+              </div>
+            </div>`;
+        }
+      }
+
+      if (z.stav === 'Čeká na platbu') {
+        return `
+          <div class="step-box">
+            <h3>Krok 3: Potvrzení platby správního poplatku</h3>
+            <div class="grid">
+              <div class="field">
+                <label for="platbaCastka">Částka (Kč)</label>
+                <input id="platbaCastka" type="number" value="800" min="1" />
+              </div>
+              <div class="field">
+                <label for="platbaZpusob">Způsob úhrady</label>
+                <select id="platbaZpusob">
+                  <option value="Platební karta">Platební karta</option>
+                  <option value="Hotovost">Hotovost</option>
+                  <option value="Bankovní převod">Bankovní převod</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="platbaDatum">Datum úhrady</label>
+                <input id="platbaDatum" type="date" value="${todayIso()}" />
+              </div>
+            </div>
+            <div class="actions">
+              <button type="button" class="success" onclick="potvrditPlatbu()">Potvrdit přijetí platby (→ Zaplacená)</button>
+              <button type="button" class="danger" onclick="odmitnoutPlatbu()">Žadatel odmítl platbu</button>
+            </div>
+          </div>`;
+      }
+
+      if (z.stav === 'Zaplacená') {
+        return `
+          <div class="step-box">
+            <h3>Krok 4: Příkaz k zápisu vozidla do registru</h3>
+            <p class="muted">Údaje převzaté ze žádosti ke kontrole (bez přepisování):</p>
+            <div class="banner info">
+              <strong>Vlastník:</strong> ${z.zadatel.jmeno} ${z.zadatel.prijmeni} (${z.zadatel.adresa})<br/>
+              <strong>Vozidlo:</strong> ${z.vozidlo.znacka} ${z.vozidlo.model}, kat. ${z.vozidlo.kategorie}, VIN: ${z.vozidlo.vin}
+            </div>
+            <button type="button" onclick="zadatPrikazKZapisu()">Zadat příkaz k zápisu vozidla (uložit vozidlo a přidělit RZ)</button>
+          </div>`;
+      }
+
+      if (z.stav === 'Zapsaná v registru') {
+        return `
+          <div class="step-box">
+            <h3>Krok 5: Vydání rozhodnutí o registraci, ORV a registrační značky</h3>
+            <div class="banner ok">
+              <strong>Podklad připraven v IS Registru vozidel:</strong><br/>
+              Číslo jednací: <strong>${z.registrace.cisloJednaci}</strong><br/>
+              Přidělená registrační značka: <strong>${z.registrace.rz}</strong><br/>
+              Číslo ORV: <strong>${z.registrace.cisloOrv}</strong>
+            </div>
+            <button type="button" class="success" onclick="vydatRegistraci()">Vydat rozhodnutí o registraci, ORV a RZ žadateli</button>
+          </div>`;
+      }
+
+      return '';
+    }
+
+    function renderDetail() {
+      const db = initDb();
+      const z = getSelected(db);
+      const panel = document.getElementById('detailPanel');
+      if (!z) {
+        panel.innerHTML = '<div class="muted">Vyberte žádost ze seznamu vlevo.</div>';
+        return;
+      }
+
+      panel.innerHTML = `
+        <h2>Žádost ${z.cisloZadosti} – <span class="badge ${badgeClass(z.stav)}">${z.stav}</span></h2>
+
+        ${renderWorkflowBox(z)}
+
+        <div class="grid">
+          <div>
+            <h3>Žadatel</h3>
+            <div><strong>${z.zadatel.jmeno} ${z.zadatel.prijmeni}</strong> (nar. ${z.zadatel.datumNarozeni})</div>
+            <div class="muted">${z.zadatel.adresa}</div>
+            <div class="muted">${z.zadatel.email} | ${z.zadatel.telefon}</div>
+          </div>
+          <div>
+            <h3>Vozidlo</h3>
+            <div><strong>${z.vozidlo.znacka} ${z.vozidlo.model}</strong> (${z.vozidlo.kategorie})</div>
+            <div class="muted">VIN: ${z.vozidlo.vin}</div>
+          </div>
+          <div>
+            <h3>Přílohy</h3>
+            <div class="muted">Doklad o nabytí: ${z.prilohy.nabyti.prilozen ? `Ano (${z.prilohy.nabyti.cislo})` : 'Ne'}</div>
+            <div class="muted">COC list: ${z.prilohy.coc.prilozen ? `Ano (${z.prilohy.coc.cislo}, platnost do ${z.prilohy.coc.platnostDo})` : 'Ne'}</div>
+            <div class="muted">Pojištění: ${z.prilohy.ruceni.prilozen ? `Ano (${z.prilohy.ruceni.cislo}, platnost do ${z.prilohy.ruceni.platnostDo})` : 'Ne'}</div>
+          </div>
+        </div>
+
+        <h3>Výsledky kontrol (DMN a ruční ověření)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Kontrola</th><th>Vstupy / Pravidlo</th><th>Výsledek</th><th>Poznámka</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>DMN-Ž</strong><div class="muted">${z.kontrolaZadosti.cas}</div></td>
+                <td>
+                  povinna_pole=${z.kontrolaZadosti.vstupy.povinna_pole},
+                  nabyti=${z.kontrolaZadosti.vstupy.doklad_nabyti_pridan},
+                  COC=${z.kontrolaZadosti.vstupy.platny_COC_list},
+                  ruceni=${z.kontrolaZadosti.vstupy.povinne_ruceni_plati}
+                  <div class="muted">${z.kontrolaZadosti.pravidlo}</div>
+                </td>
+                <td><strong>${z.kontrolaZadosti.vysledek}</strong></td>
+                <td>${z.kontrolaZadosti.duvod}</td>
+              </tr>
+              ${z.rucniOvereniZadosti ? `
+                <tr>
+                  <td><strong>Ruční ověření žádosti</strong><div class="muted">${z.rucniOvereniZadosti.cas}</div></td>
+                  <td>Úředník ORP</td>
+                  <td><strong>${z.rucniOvereniZadosti.vysledek}</strong></td>
+                  <td>${z.rucniOvereniZadosti.oduvodneni}</td>
+                </tr>` : ''}
+              ${z.kontrolaDokladu ? `
+                <tr>
+                  <td><strong>DMN-D</strong><div class="muted">${z.kontrolaDokladu.cas}</div></td>
+                  <td>
+                    citelnost=${z.kontrolaDokladu.vstupy.citelnost},
+                    platnost=${z.kontrolaDokladu.vstupy.platnost},
+                    shoda_EO=${z.kontrolaDokladu.vstupy.shoda_evidence_obyvatel}
+                    <div class="muted">${z.kontrolaDokladu.pravidlo}</div>
+                  </td>
+                  <td><strong>${z.kontrolaDokladu.vysledek}</strong></td>
+                  <td>${z.kontrolaDokladu.duvod}</td>
+                </tr>` : ''}
+              ${z.rucniOvereniDokladu ? `
+                <tr>
+                  <td><strong>Ruční ověření dokladu</strong><div class="muted">${z.rucniOvereniDokladu.cas}</div></td>
+                  <td>Úředník ORP</td>
+                  <td><strong>${z.rucniOvereniDokladu.vysledek}</strong></td>
+                  <td>${z.rucniOvereniDokladu.oduvodneni}</td>
+                </tr>` : ''}
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Historie změn stavů</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Čas</th><th>Provedl</th><th>Původní stav</th><th>Nový stav</th><th>Poznámka</th></tr>
+            </thead>
+            <tbody>
+              ${z.historieStavu.map(h => `
+                <tr>
+                  <td>${h.cas}</td>
+                  <td>${h.kdo}</td>
+                  <td>${h.puvodniStav}</td>
+                  <td><strong>${h.novyStav}</strong></td>
+                  <td>${h.poznamka}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderList();
+      renderDetail();
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>

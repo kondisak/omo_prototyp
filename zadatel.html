@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Registrace vozidla – Žadatel</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #f4f6f8; color: #1f2937; line-height: 1.45; }
+    header { background: #1e3a8a; color: #fff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+    header h1 { margin: 0; font-size: 1.15rem; }
+    header a { color: #dbeafe; text-decoration: none; font-size: 0.9rem; border: 1px solid #93c5fd; padding: 5px 10px; border-radius: 6px; }
+    main { max-width: 1000px; margin: 20px auto; padding: 0 14px; display: grid; grid-template-columns: 1fr; gap: 20px; }
+    .card { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 18px; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; border-bottom: 1px solid #e5e7eb; padding-bottom: 6px; }
+    h3 { margin: 14px 0 8px; font-size: 0.95rem; color: #374151; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    label { font-size: 0.85rem; font-weight: 600; }
+    input, select { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 0.92rem; width: 100%; }
+    input.invalid, select.invalid { border-color: #dc2626; background: #fef2f2; }
+    .err { color: #dc2626; font-size: 0.78rem; min-height: 1em; }
+    .attach-box { border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; background: #f8fafc; }
+    .attach-box.invalid-box { border-color: #dc2626; background: #fef2f2; }
+    .attach-box label.inline { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 6px; cursor: pointer; }
+    .attach-box input[type="checkbox"] { width: auto; }
+    .actions { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    button { background: #1d4ed8; color: #fff; border: none; padding: 9px 16px; border-radius: 6px; font-size: 0.92rem; cursor: pointer; font-weight: 600; }
+    button:hover { background: #1e40af; }
+    button.secondary { background: #e5e7eb; color: #1f2937; }
+    button.secondary:hover { background: #d1d5db; }
+    .banner { padding: 10px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.9rem; }
+    .banner.warn { background: #fef3c7; border: 1px solid #fde68a; color: #92400e; }
+    .banner.ok { background: #dcfce7; border: 1px solid #bbf7d0; color: #166534; }
+    .banner.err-box { background: #fee2e2; border: 1px solid #fecaca; color: #991b1b; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 600; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; background: #e5e7eb; }
+    .badge.ok { background: #dcfce7; color: #166534; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .badge.err { background: #fee2e2; color: #991b1b; }
+    .badge.info { background: #dbeafe; color: #1e40af; }
+    .msg-item { padding: 8px 10px; border-left: 3px solid #1d4ed8; background: #f8fafc; margin-bottom: 8px; font-size: 0.88rem; }
+    .muted { color: #6b7280; font-size: 0.82rem; }
+    .hidden { display: none; }
+    .table-wrap { overflow-x: auto; }
+    .lookup-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .lookup-row input { max-width: 260px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Portál žadatele – Elektronická žádost o registraci nového vozidla</h1>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <button type="button" class="secondary" onclick="renderOwnDetail()" style="padding:5px 10px; font-size:0.85rem;">Obnovit stav</button>
+      <a href="urednik.html" target="_blank">Otevřít pracoviště úředníka →</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="card">
+      <h2 id="formTitle">Podání nové žádosti o registraci vozidla</h2>
+      <div id="editBanner" class="banner warn hidden"></div>
+      <div id="submitResult" class="banner hidden"></div>
+
+      <form id="zadostForm" novalidate>
+        <input type="hidden" id="editId" value="" />
+
+        <h3>Údaje o žadateli</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="jmeno">Jméno *</label>
+            <input id="jmeno" type="text" required />
+            <span class="err" data-err="jmeno"></span>
+          </div>
+          <div class="field">
+            <label for="prijmeni">Příjmení *</label>
+            <input id="prijmeni" type="text" required />
+            <span class="err" data-err="prijmeni"></span>
+          </div>
+          <div class="field">
+            <label for="datumNarozeni">Datum narození *</label>
+            <input id="datumNarozeni" type="date" required />
+            <span class="err" data-err="datumNarozeni"></span>
+          </div>
+          <div class="field">
+            <label for="adresa">Adresa trvalého pobytu *</label>
+            <input id="adresa" type="text" required />
+            <span class="err" data-err="adresa"></span>
+          </div>
+          <div class="field">
+            <label for="email">E-mail *</label>
+            <input id="email" type="email" required />
+            <span class="err" data-err="email"></span>
+          </div>
+          <div class="field">
+            <label for="telefon">Telefon *</label>
+            <input id="telefon" type="tel" required />
+            <span class="err" data-err="telefon"></span>
+          </div>
+        </div>
+
+        <h3>Údaje o novém vozidle</h3>
+        <div class="grid">
+          <div class="field">
+            <label for="vin">VIN (17 znaků) *</label>
+            <input id="vin" type="text" maxlength="17" placeholder="např. TMBJJ7NE0J0123456" required />
+            <span class="err" data-err="vin"></span>
+          </div>
+          <div class="field">
+            <label for="znacka">Tovární značka *</label>
+            <input id="znacka" type="text" required />
+            <span class="err" data-err="znacka"></span>
+          </div>
+          <div class="field">
+            <label for="model">Obchodní označení *</label>
+            <input id="model" type="text" required />
+            <span class="err" data-err="model"></span>
+          </div>
+          <div class="field">
+            <label for="kategorie">Kategorie vozidla *</label>
+            <select id="kategorie" required>
+              <option value="">-- Vyberte --</option>
+              <option value="M1">M1 (osobní automobil)</option>
+              <option value="N1">N1 (užitkové vozidlo)</option>
+              <option value="L">L (motocykl)</option>
+              <option value="O">O (přípojné vozidlo)</option>
+            </select>
+            <span class="err" data-err="kategorie"></span>
+          </div>
+        </div>
+
+        <h3>Povinné přílohy žádosti</h3>
+        <div class="grid">
+          <div class="attach-box" id="boxNabyti">
+            <label class="inline"><input type="checkbox" id="nabytiPrilozen" /> Doklad o nabytí vozidla *</label>
+            <span class="err" data-err="nabytiPrilozen"></span>
+            <div class="field" style="margin-top:4px;">
+              <label for="nabytiCislo">Číslo dokladu / soubor *</label>
+              <input id="nabytiCislo" type="text" placeholder="např. kupni_smlouva.pdf" />
+              <span class="err" data-err="nabytiCislo"></span>
+            </div>
+          </div>
+
+          <div class="attach-box" id="boxCoc">
+            <label class="inline"><input type="checkbox" id="cocPrilozen" /> COC list *</label>
+            <span class="err" data-err="cocPrilozen"></span>
+            <div class="field" style="margin-top:4px;">
+              <label for="cocCislo">Číslo dokladu / soubor *</label>
+              <input id="cocCislo" type="text" placeholder="např. coc_list.pdf" />
+              <span class="err" data-err="cocCislo"></span>
+            </div>
+            <div class="field" style="margin-top:4px;">
+              <label for="cocPlatnost">Platnost COC listu do *</label>
+              <input id="cocPlatnost" type="date" />
+              <span class="err" data-err="cocPlatnost"></span>
+            </div>
+          </div>
+
+          <div class="attach-box" id="boxRuceni">
+            <label class="inline"><input type="checkbox" id="ruceniPrilozen" /> Doklad o pojištění odpovědnosti *</label>
+            <span class="err" data-err="ruceniPrilozen"></span>
+            <div class="field" style="margin-top:4px;">
+              <label for="ruceniCislo">Číslo pojistky / soubor *</label>
+              <input id="ruceniCislo" type="text" placeholder="např. zelena_karta.pdf" />
+              <span class="err" data-err="ruceniCislo"></span>
+            </div>
+            <div class="field" style="margin-top:4px;">
+              <label for="ruceniPlatnost">Platnost pojištění do *</label>
+              <input id="ruceniPlatnost" type="date" />
+              <span class="err" data-err="ruceniPlatnost"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="submitBtn">Odeslat žádost</button>
+          <button type="button" id="cancelEditBtn" class="secondary hidden" onclick="resetForm()">Zrušit opravu</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Sledování mé žádosti</h2>
+      <div class="lookup-row">
+        <input id="lookupInput" type="text" placeholder="Zadejte číslo žádosti (např. REG-2026-0001)" />
+        <button type="button" onclick="lookupOwnZadost()">Zobrazit stav žádosti</button>
+      </div>
+      <div id="lookupErr" class="err" style="margin-top:6px;"></div>
+    </section>
+
+    <section id="detailCard" class="card hidden"></section>
+  </main>
+
+  <script>
+    const STORAGE_KEY = 'registr_vozidel_db_v1';
+    const OWN_ID_KEY = 'registr_vozidel_moje_zadost';
+    let currentZadostId = sessionStorage.getItem(OWN_ID_KEY) || null;
+
+    function initDb() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) return JSON.parse(raw);
+      const db = {
+        seq: 1,
+        zadosti: [],
+        registrovanaVozidla: [],
+        volneZnacky: ['1AA 1001', '1AA 1002', '1AA 1003', '1AA 1004', '1AA 1005', '2AB 2010', '2AB 2011', '3AC 3050'],
+        prideleneZnacky: []
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+      return db;
+    }
+
+    function saveDb(db) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
+    }
+
+    function nowStr() {
+      return new Date().toLocaleString('cs-CZ', {
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit'
+      });
+    }
+
+    function todayIso() {
+      return new Date().toISOString().slice(0, 10);
+    }
+
+    function addStateHistory(zadost, kdo, novyStav, poznamka = '', poznamkaZadatel = null) {
+      const puvodniStav = zadost.stav || '—';
+      zadost.stav = novyStav;
+      zadost.historieStavu.push({
+        cas: nowStr(),
+        kdo,
+        puvodniStav,
+        novyStav,
+        poznamka,
+        poznamkaZadatel: poznamkaZadatel !== null ? poznamkaZadatel : poznamka
+      });
+    }
+
+    function addMessage(zadost, typ, text) {
+      zadost.zpravy.push({
+        cas: nowStr(),
+        typ,
+        kanaly: ['V aplikaci', `E-mail (${zadost.zadatel.email})`],
+        text
+      });
+    }
+
+    // DMN-Ž: Vyhodnotit validitu podané žádosti (hitPolicy: FIRST)
+    function evaluateDmnZadost({ povinna_pole, doklad_nabyti_pridan, platny_COC_list, povinne_ruceni_plati }) {
+      if (povinna_pole === false) {
+        return {
+          vysledek: 'OPRAVA_ZADATELEM',
+          pravidlo: 'Pravidlo 1 (povinna_pole = false)',
+          duvod: 'Nejsou vyplněna všechna povinná pole nebo přiloženy všechny povinné přílohy.'
+        };
+      }
+      if (povinna_pole === true && doklad_nabyti_pridan === false) {
+        return {
+          vysledek: 'OPRAVA_ZADATELEM',
+          pravidlo: 'Pravidlo 2 (doklad_nabyti_pridan = false)',
+          duvod: 'Chybí doklad o nabytí vozidla.'
+        };
+      }
+      if (povinna_pole === true && doklad_nabyti_pridan === true && povinne_ruceni_plati === false) {
+        return {
+          vysledek: 'OPRAVA_ZADATELEM',
+          pravidlo: 'Pravidlo 3 (povinne_ruceni_plati = false)',
+          duvod: 'Doklad o pojištění odpovědnosti není platný.'
+        };
+      }
+      if (povinna_pole === true && doklad_nabyti_pridan === true && platny_COC_list === false && povinne_ruceni_plati === true) {
+        return {
+          vysledek: 'RUCNI_KONTROLA',
+          pravidlo: 'Pravidlo 4 (platny_COC_list = false)',
+          duvod: 'COC list není platný.'
+        };
+      }
+      return {
+        vysledek: 'OK',
+        pravidlo: 'Pravidlo 5 (všechny vstupy = true)',
+        duvod: 'Všechny automatické kontroly žádosti jsou v pořádku.'
+      };
+    }
+
+    function clearValidation() {
+      document.querySelectorAll('.err').forEach(el => el.textContent = '');
+      document.querySelectorAll('.invalid').forEach(el => el.classList.remove('invalid'));
+      document.querySelectorAll('.invalid-box').forEach(el => el.classList.remove('invalid-box'));
+    }
+
+    function setFieldError(id, msg, boxId = null) {
+      const input = document.getElementById(id);
+      const err = document.querySelector(`.err[data-err="${id}"]`);
+      if (input && input.type !== 'checkbox') input.classList.add('invalid');
+      if (err) err.textContent = msg;
+      if (boxId) document.getElementById(boxId).classList.add('invalid-box');
+    }
+
+    // Validace povinných polí, formátů a povinných příloh
+    function validateForm() {
+      clearValidation();
+      let ok = true;
+
+      const requiredFields = [
+        ['jmeno', 'Vyplňte jméno.'],
+        ['prijmeni', 'Vyplňte příjmení.'],
+        ['datumNarozeni', 'Zadejte datum narození.'],
+        ['adresa', 'Vyplňte adresu trvalého pobytu.'],
+        ['email', 'Vyplňte e-mail.'],
+        ['telefon', 'Vyplňte telefon.'],
+        ['vin', 'Vyplňte VIN.'],
+        ['znacka', 'Vyplňte tovární značku.'],
+        ['model', 'Vyplňte obchodní označení.'],
+        ['kategorie', 'Vyberte kategorii vozidla.']
+      ];
+
+      for (const [id, msg] of requiredFields) {
+        if (!document.getElementById(id).value.trim()) {
+          setFieldError(id, msg);
+          ok = false;
+        }
+      }
+
+      const vin = document.getElementById('vin').value.trim().toUpperCase();
+      if (vin && !/^[A-Z0-9]{17}$/.test(vin)) {
+        setFieldError('vin', 'VIN musí mít přesně 17 alfanumerických znaků.');
+        ok = false;
+      }
+
+      const email = document.getElementById('email').value.trim();
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setFieldError('email', 'Zadejte platný formát e-mailu.');
+        ok = false;
+      }
+
+      const datumNar = document.getElementById('datumNarozeni').value;
+      if (datumNar && datumNar > todayIso()) {
+        setFieldError('datumNarozeni', 'Datum narození nesmí být v budoucnosti.');
+        ok = false;
+      }
+
+      // Povinné přílohy
+      if (!document.getElementById('nabytiPrilozen').checked) {
+        setFieldError('nabytiPrilozen', 'Přiložte doklad o nabytí vozidla.', 'boxNabyti');
+        ok = false;
+      }
+      if (!document.getElementById('nabytiCislo').value.trim()) {
+        setFieldError('nabytiCislo', 'Vyplňte číslo dokladu nebo název souboru.', 'boxNabyti');
+        ok = false;
+      }
+
+      if (!document.getElementById('cocPrilozen').checked) {
+        setFieldError('cocPrilozen', 'Přiložte COC list.', 'boxCoc');
+        ok = false;
+      }
+      if (!document.getElementById('cocCislo').value.trim()) {
+        setFieldError('cocCislo', 'Vyplňte číslo dokladu nebo název souboru.', 'boxCoc');
+        ok = false;
+      }
+      if (!document.getElementById('cocPlatnost').value) {
+        setFieldError('cocPlatnost', 'Zadejte platnost COC listu.', 'boxCoc');
+        ok = false;
+      }
+
+      if (!document.getElementById('ruceniPrilozen').checked) {
+        setFieldError('ruceniPrilozen', 'Přiložte doklad o pojištění odpovědnosti.', 'boxRuceni');
+        ok = false;
+      }
+      if (!document.getElementById('ruceniCislo').value.trim()) {
+        setFieldError('ruceniCislo', 'Vyplňte číslo pojistky nebo název souboru.', 'boxRuceni');
+        ok = false;
+      }
+      if (!document.getElementById('ruceniPlatnost').value) {
+        setFieldError('ruceniPlatnost', 'Zadejte platnost pojištění.', 'boxRuceni');
+        ok = false;
+      }
+
+      return ok;
+    }
+
+    function collectFormData() {
+      return {
+        zadatel: {
+          jmeno: document.getElementById('jmeno').value.trim(),
+          prijmeni: document.getElementById('prijmeni').value.trim(),
+          datumNarozeni: document.getElementById('datumNarozeni').value,
+          adresa: document.getElementById('adresa').value.trim(),
+          email: document.getElementById('email').value.trim(),
+          telefon: document.getElementById('telefon').value.trim()
+        },
+        vozidlo: {
+          vin: document.getElementById('vin').value.trim().toUpperCase(),
+          znacka: document.getElementById('znacka').value.trim(),
+          model: document.getElementById('model').value.trim(),
+          kategorie: document.getElementById('kategorie').value
+        },
+        prilohy: {
+          nabyti: {
+            prilozen: document.getElementById('nabytiPrilozen').checked,
+            cislo: document.getElementById('nabytiCislo').value.trim()
+          },
+          coc: {
+            prilozen: document.getElementById('cocPrilozen').checked,
+            cislo: document.getElementById('cocCislo').value.trim(),
+            platnostDo: document.getElementById('cocPlatnost').value
+          },
+          ruceni: {
+            prilozen: document.getElementById('ruceniPrilozen').checked,
+            cislo: document.getElementById('ruceniCislo').value.trim(),
+            platnostDo: document.getElementById('ruceniPlatnost').value
+          }
+        }
+      };
+    }
+
+    function runAutomaticCheck(zadost) {
+      const today = todayIso();
+      const vsechnyPrilohyPrilozeny =
+        zadost.prilohy.nabyti.prilozen &&
+        zadost.prilohy.coc.prilozen &&
+        zadost.prilohy.ruceni.prilozen;
+
+      const vstupy = {
+        povinna_pole: vsechnyPrilohyPrilozeny,
+        doklad_nabyti_pridan: zadost.prilohy.nabyti.prilozen,
+        platny_COC_list: zadost.prilohy.coc.prilozen && Boolean(zadost.prilohy.coc.platnostDo) && zadost.prilohy.coc.platnostDo >= today,
+        povinne_ruceni_plati: zadost.prilohy.ruceni.prilozen && Boolean(zadost.prilohy.ruceni.platnostDo) && zadost.prilohy.ruceni.platnostDo >= today
+      };
+
+      const dmn = evaluateDmnZadost(vstupy);
+      zadost.kontrolaZadosti = {
+        typ: 'DMN-Ž',
+        cas: nowStr(),
+        vstupy,
+        vysledek: dmn.vysledek,
+        pravidlo: dmn.pravidlo,
+        duvod: dmn.duvod
+      };
+
+      if (dmn.vysledek === 'OPRAVA_ZADATELEM') {
+        zadost.vyzadujeRucniOvereni = false;
+        zadost.duvodRucnihoOvereni = '';
+        addStateHistory(
+          zadost, 'Systém', 'Vrácená k opravě',
+          `${dmn.pravidlo}: ${dmn.duvod}`,
+          `Žádost vrácena k opravě (${dmn.duvod})`
+        );
+        addMessage(zadost, 'Požadavek na opravu', `Žádost ${zadost.cisloZadosti} byla vrácena k opravě. Důvod: ${dmn.duvod}`);
+      } else if (dmn.vysledek === 'RUCNI_KONTROLA') {
+        zadost.vyzadujeRucniOvereni = true;
+        zadost.duvodRucnihoOvereni = dmn.duvod;
+        addStateHistory(
+          zadost, 'Systém', 'Přijatá',
+          `${dmn.pravidlo} – zaznamenán příznak ručního ověření (${dmn.duvod})`,
+          'Žádost byla přijata k vyřízení na úřadě.'
+        );
+        addMessage(zadost, 'Přijetí žádosti', `Žádost ${zadost.cisloZadosti} byla přijata. Dostavte se prosím na úřad s dokladem totožnosti a originálem COC listu k ověření.`);
+      } else {
+        zadost.vyzadujeRucniOvereni = false;
+        zadost.duvodRucnihoOvereni = '';
+        addStateHistory(
+          zadost, 'Systém', 'Přijatá',
+          `${dmn.pravidlo}: ${dmn.duvod}`,
+          'Žádost byla přijata k vyřízení na úřadě.'
+        );
+        addMessage(zadost, 'Přijetí žádosti', `Žádost ${zadost.cisloZadosti} byla přijata. Dostavte se prosím na úřad a předložte doklad totožnosti.`);
+      }
+    }
+
+    document.getElementById('zadostForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      if (!validateForm()) return;
+
+      const db = initDb();
+      const data = collectFormData();
+      const editId = document.getElementById('editId').value;
+      let zadost;
+
+      if (editId) {
+        zadost = db.zadosti.find(z => z.cisloZadosti === editId);
+        if (!zadost || zadost.stav !== 'Vrácená k opravě') return;
+        zadost.zadatel = data.zadatel;
+        zadost.vozidlo = data.vozidlo;
+        zadost.prilohy = data.prilohy;
+        zadost.pocetKolOpravy += 1;
+        addStateHistory(zadost, 'Žadatel', 'Podaná', `Opravená žádost znovu odeslána (kolo opravy: ${zadost.pocetKolOpravy}).`);
+        runAutomaticCheck(zadost);
+      } else {
+        const cisloZadosti = `REG-${new Date().getFullYear()}-${String(db.seq++).padStart(4, '0')}`;
+        zadost = {
+          cisloZadosti,
+          datumPodani: nowStr(),
+          stav: null,
+          pocetKolOpravy: 0,
+          vyzadujeRucniOvereni: false,
+          duvodRucnihoOvereni: '',
+          zadatel: data.zadatel,
+          vozidlo: data.vozidlo,
+          prilohy: data.prilohy,
+          kontrolaZadosti: null,
+          rucniOvereniZadosti: null,
+          dokladTotoznosti: null,
+          kontrolaDokladu: null,
+          rucniOvereniDokladu: null,
+          platba: null,
+          registrace: null,
+          rozhodnuti: null,
+          zpravy: [],
+          historieStavu: []
+        };
+        addStateHistory(zadost, 'Žadatel', 'Podaná', 'Podání elektronické žádosti.');
+        runAutomaticCheck(zadost);
+        db.zadosti.unshift(zadost);
+      }
+
+      saveDb(db);
+      currentZadostId = zadost.cisloZadosti;
+      sessionStorage.setItem(OWN_ID_KEY, currentZadostId);
+      document.getElementById('lookupInput').value = currentZadostId;
+
+      const resBox = document.getElementById('submitResult');
+      resBox.classList.remove('hidden', 'ok', 'warn', 'err-box');
+      if (zadost.stav === 'Vrácená k opravě') {
+        resBox.classList.add('warn');
+        resBox.textContent = `Žádost ${zadost.cisloZadosti} byla vrácena k opravě: ${zadost.kontrolaZadosti.duvod}`;
+      } else {
+        resBox.classList.add('ok');
+        resBox.textContent = `Žádost byla přijata pod číslem ${zadost.cisloZadosti}. Dostavte se na úřad s dokladem totožnosti.`;
+      }
+
+      resetForm(false);
+      renderOwnDetail();
+    });
+
+    function lookupOwnZadost() {
+      const inputVal = document.getElementById('lookupInput').value.trim().toUpperCase();
+      const errEl = document.getElementById('lookupErr');
+      errEl.textContent = '';
+      if (!inputVal) {
+        errEl.textContent = 'Zadejte číslo své žádosti.';
+        return;
+      }
+      const db = initDb();
+      const found = db.zadosti.find(z => z.cisloZadosti.toUpperCase() === inputVal);
+      if (!found) {
+        errEl.textContent = 'Žádost s tímto číslem nebyla nalezena.';
+        return;
+      }
+      currentZadostId = found.cisloZadosti;
+      sessionStorage.setItem(OWN_ID_KEY, currentZadostId);
+      renderOwnDetail();
+    }
+
+    function startEdit(cisloZadosti) {
+      const db = initDb();
+      const z = db.zadosti.find(item => item.cisloZadosti === cisloZadosti);
+      if (!z || z.stav !== 'Vrácená k opravě') return;
+
+      document.getElementById('editId').value = z.cisloZadosti;
+      document.getElementById('formTitle').textContent = `Oprava vrácené žádosti ${z.cisloZadosti}`;
+      document.getElementById('submitBtn').textContent = 'Odeslat opravenou žádost';
+      document.getElementById('cancelEditBtn').classList.remove('hidden');
+
+      const banner = document.getElementById('editBanner');
+      banner.classList.remove('hidden');
+      banner.textContent = `Důvod vrácení žádosti: ${z.kontrolaZadosti.duvod}`;
+
+      document.getElementById('jmeno').value = z.zadatel.jmeno;
+      document.getElementById('prijmeni').value = z.zadatel.prijmeni;
+      document.getElementById('datumNarozeni').value = z.zadatel.datumNarozeni;
+      document.getElementById('adresa').value = z.zadatel.adresa;
+      document.getElementById('email').value = z.zadatel.email;
+      document.getElementById('telefon').value = z.zadatel.telefon;
+
+      document.getElementById('vin').value = z.vozidlo.vin;
+      document.getElementById('znacka').value = z.vozidlo.znacka;
+      document.getElementById('model').value = z.vozidlo.model;
+      document.getElementById('kategorie').value = z.vozidlo.kategorie;
+
+      document.getElementById('nabytiPrilozen').checked = z.prilohy.nabyti.prilozen;
+      document.getElementById('nabytiCislo').value = z.prilohy.nabyti.cislo;
+      document.getElementById('cocPrilozen').checked = z.prilohy.coc.prilozen;
+      document.getElementById('cocCislo').value = z.prilohy.coc.cislo;
+      document.getElementById('cocPlatnost').value = z.prilohy.coc.platnostDo;
+      document.getElementById('ruceniPrilozen').checked = z.prilohy.ruceni.prilozen;
+      document.getElementById('ruceniCislo').value = z.prilohy.ruceni.cislo;
+      document.getElementById('ruceniPlatnost').value = z.prilohy.ruceni.platnostDo;
+
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function resetForm(hideResult = true) {
+      document.getElementById('zadostForm').reset();
+      document.getElementById('editId').value = '';
+      document.getElementById('formTitle').textContent = 'Podání nové žádosti o registraci vozidla';
+      document.getElementById('submitBtn').textContent = 'Odeslat žádost';
+      document.getElementById('cancelEditBtn').classList.add('hidden');
+      document.getElementById('editBanner').classList.add('hidden');
+      if (hideResult) document.getElementById('submitResult').classList.add('hidden');
+      clearValidation();
+    }
+
+    function badgeClass(stav) {
+      if (stav === 'Zaregistrovaná' || stav === 'Zaplacená' || stav === 'Zapsaná v registru') return 'ok';
+      if (stav === 'Vrácená k opravě' || stav === 'Čeká na platbu') return 'warn';
+      if (stav === 'Zamítnutá') return 'err';
+      return 'info';
+    }
+
+    function renderOwnDetail() {
+      const card = document.getElementById('detailCard');
+      if (!currentZadostId) {
+        card.classList.add('hidden');
+        return;
+      }
+      const db = initDb();
+      const z = db.zadosti.find(item => item.cisloZadosti === currentZadostId);
+      if (!z) {
+        card.classList.add('hidden');
+        return;
+      }
+
+      card.classList.remove('hidden');
+
+      let rozhodnutiHtml = '';
+      if (z.rozhodnuti) {
+        if (z.rozhodnuti.typ === 'O registraci') {
+          rozhodnutiHtml = `
+            <div class="banner ok">
+              <strong>Rozhodnutí o registraci (${z.rozhodnuti.cisloJednaci})</strong><br/>
+              Přidělená registrační značka: <strong>${z.registrace.rz}</strong> | Číslo ORV: <strong>${z.registrace.cisloOrv}</strong><br/>
+              Vydáno: ${z.rozhodnuti.datumVydani}
+            </div>`;
+        } else {
+          rozhodnutiHtml = `
+            <div class="banner err-box">
+              <strong>Rozhodnutí o zamítnutí (${z.rozhodnuti.cisloJednaci})</strong><br/>
+              Důvod: ${z.rozhodnuti.duvod}<br/>
+              Odůvodnění: ${z.rozhodnuti.oduvodneni}<br/>
+              Vydáno: ${z.rozhodnuti.datumVydani}
+            </div>`;
+        }
+      }
+
+      card.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; border-bottom:1px solid #e5e7eb; padding-bottom:8px; margin-bottom:12px;">
+          <h2 style="border:none; margin:0; padding:0;">Moje žádost ${z.cisloZadosti} – <span class="badge ${badgeClass(z.stav)}">${z.stav}</span></h2>
+          ${z.stav === 'Vrácená k opravě' ? `<button type="button" onclick="startEdit('${z.cisloZadosti}')">Opravit žádost</button>` : ''}
+        </div>
+
+        ${rozhodnutiHtml}
+
+        <div class="grid">
+          <div>
+            <h3>Žadatel</h3>
+            <div>${z.zadatel.jmeno} ${z.zadatel.prijmeni} (nar. ${z.zadatel.datumNarozeni})</div>
+            <div class="muted">${z.zadatel.adresa} | ${z.zadatel.email} | ${z.zadatel.telefon}</div>
+          </div>
+          <div>
+            <h3>Vozidlo</h3>
+            <div>${z.vozidlo.znacka} ${z.vozidlo.model} (${z.vozidlo.kategorie})</div>
+            <div class="muted">VIN: ${z.vozidlo.vin}</div>
+          </div>
+        </div>
+
+        <h3>Zprávy k žádosti</h3>
+        ${z.zpravy.map(m => `
+          <div class="msg-item">
+            <strong>${m.typ}</strong> <span class="muted">(${m.cas} | ${m.kanaly.join(', ')})</span>
+            <div>${m.text}</div>
+          </div>
+        `).join('')}
+
+        <h3>Historie změn stavů</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Čas</th><th>Provedl</th><th>Původní stav</th><th>Nový stav</th></tr>
+            </thead>
+            <tbody>
+              ${z.historieStavu.filter(h => h.puvodniStav !== h.novyStav).map(h => `
+                <tr>
+                  <td>${h.cas}</td>
+                  <td>${h.kdo}</td>
+                  <td>${h.puvodniStav}</td>
+                  <td><strong>${h.novyStav}</strong></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    window.addEventListener('storage', (e) => {
+      if (e.key === STORAGE_KEY) renderOwnDetail();
+    });
+
+    if (currentZadostId) {
+      document.getElementById('lookupInput').value = currentZadostId;
+      renderOwnDetail();
+    }
+  </script>
+</body>
+</html>
